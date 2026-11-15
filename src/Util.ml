@@ -122,14 +122,14 @@ module Lexers =
     class virtual genericIdent regexp name keywords s =
       let regexp = Re.Str.regexp regexp in 
       object(self : 'a)
-	inherit checkKeywords keywords
+	inherit checkKeywords keywords as chk
 	method virtual get      : string -> Re.Str.regexp -> ('a, Token.t, Reason.t) Types.result
         method private getIdent : ('a, string, Reason.t) Types.result = 
 	  Types.bind 
 	    (self#get name regexp) 
 	    (fun t -> 
 	       let r = Token.repr t in
-	       if self#keyword r then `Fail (new Reason.t (Msg.make "%0 expected" [|name|] (Token.loc t)))
+	       if chk#keyword r then `Fail (new Reason.t (Msg.make "%0 expected" [|name|] (Token.loc t)))
 	       else `Ok r
 	    )
       end
