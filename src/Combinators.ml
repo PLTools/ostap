@@ -297,16 +297,18 @@ let sink =
 let memoresult =
   fun p ->
     let ss : ('stream * 'a) list ref = ref      [] in
+    let found = MemoTable.create () in (* the elements of ss, by position *)
     let ks :                K.ks ref = ref K.empty in
     fun k ->
       if K.length !ks = 0
       then (
         ks := K.singleton k;
         p (memo_k (fun a s ->
-            match List.find_all (fun (s', a') -> ((Stdlib.compare : int -> int -> int) (Obj.magic a) (Obj.magic a') == 0) && (s # equal s')) !ss with
-             | [] -> (ss := (s, a) :: !ss;
-                      K.fold (fun k acc -> acc <@> (k a s)) !ks (Empty))
-             |  _ -> Empty
+            match MemoTable.find found (s # pos) (fun (s', a') -> ((Stdlib.compare : int -> int -> int) (Obj.magic a) (Obj.magic a') == 0) && (s # equal s')) with
+             | None -> (ss := (s, a) :: !ss;
+                        MemoTable.add found (s # pos) (s, a);
+                        K.fold (fun k acc -> acc <@> (k a s)) !ks (Empty))
+             | Some _ -> Empty
           )))
       else
         (ks := K.add k !ks;
