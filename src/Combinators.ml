@@ -201,23 +201,66 @@ let (<@>) : ('stream, 'b, 'c) result -> ('stream, 'b, 'c) result -> ('stream, 'b
     | Empty, _ -> res2
     | _, Empty -> res1
 
+(* A memo table, whose entries are kept under the position of their stream (its method pos). A
+   stream is compared, with its method equal, only with the streams of the entries at its position,
+   so streams that are equal must have the same position. The tables were searched through, which
+   made a lookup take time linear in the size of the table.
+
+   A parser makes many tables, and most of them get at most a few entries: those are kept in a list,
+   which takes less memory than a hash table *)
+module MemoTable :
+  sig
+    type 'a t
+
+    val create : unit -> 'a t
+    val find   : 'a t -> int -> ('a -> bool) -> 'a option
+    val add    : 'a t -> int -> 'a -> unit
+  end =
+  struct
+    module H = Hashtbl.Make (struct type t = int let equal = Int.equal let hash = Hashtbl.hash end)
+
+    (* The entries, the latest first: a list of at most [few] entries, or a hash table of the lists
+       of the entries at each position *)
+    type 'a entries = Few of int * (int * 'a) list | Many of 'a list H.t
+    type 'a t = 'a entries ref
+
+    let few = 8
+
+    let create () = ref (Few (0, []))
+
+    let find table pos p =
+      match !table with
+      | Few (_, entries) ->
+         let rec inner = function
+         | []                  -> None
+         | (pos', x) :: entries -> if pos = pos' && p x then Some x else inner entries
+         in
+         inner entries
+      | Many h -> (match H.find_opt h pos with None -> None | Some entries -> List.find_opt p entries)
+
+    let add_many h pos x = H.replace h pos (x :: match H.find_opt h pos with None -> [] | Some entries -> entries)
+
+    let add table pos x =
+      match !table with
+      | Few (n, entries) when n < few -> table := Few (n + 1, (pos, x) :: entries)
+      | Few (_, entries) ->
+         let h = H.create (2 * few) in
+         List.iter (fun (pos, x) -> add_many h pos x) (List.rev ((pos, x) :: entries));
+         table := Many h
+      | Many h -> add_many h pos x
+  end
+
 let memo_k =
   fun k ->
-    let table : ('a * 'stream, ('stream, 'b, 'c) result) Hashtbl.t = Hashtbl.create 16 in
+    let table = MemoTable.create () in
     fun a s ->
-      match (Hashtbl.fold
-              (fun (a', s') r' acc ->
-                 match acc with
-                 | Some _ -> acc
-                 | None when ((Stdlib.compare : int -> int -> int) (Obj.magic a) (Obj.magic a') == 0) && (s # equal s') -> Some r'
-                 | _ -> None)
-              table None) with
+      match MemoTable.find table (s # pos) (fun (a', s', _) -> ((Stdlib.compare : int -> int -> int) (Obj.magic a) (Obj.magic a') == 0) && (s # equal s')) with
       | None ->
         let r = k a s in
         (match r with
         | Empty -> r
-        | _ -> Hashtbl.add table (a, s) r; r)
-      | Some r -> r
+        | _ -> MemoTable.add table (s # pos) (a, s, r); r)
+      | Some (_, _, r) -> r
 
 let comment str = function
 | None   -> None
@@ -279,16 +322,12 @@ let memoresult =
 
 let memo =
   fun f ->
-    let table : ('stream, ('a, 'stream, 'b, 'c) parser') Hashtbl.t = Hashtbl.create 16 in
+    let table = MemoTable.create () in
     fun s k ->
-      match (Hashtbl.fold (fun s' p' acc -> match acc with
-                                            | Some _                   -> acc
-                                            | None when (s # equal s') -> Some p'
-                                            | _                        -> None
-                          ) table None) with
+      match MemoTable.find table (s # pos) (fun (s', _) -> s # equal s') with
       | None -> let r = memoresult @@ (f s) in
-                  Hashtbl.add table s r; r k
-      | Some x -> x k
+                  MemoTable.add table (s # pos) (s, r); r k
+      | Some (_, x) -> x k
 
 let alt =
   fun x y -> memo (fun s k -> let res1 = (x s k) in

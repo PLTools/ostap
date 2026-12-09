@@ -60,7 +60,7 @@ val expr :
               string ->
               ('alook -> 'self -> ('self, 'b, 'a) Ostap.Types.result) ->
               ('self, 'b, 'a) Ostap.Types.result;
-     .. >
+     pos : int; .. >
    as 'self) ->
   (expr, 'self, 'c, 'a) Types.k -> ('c * 'self, 'a) Types.tag = <fun>
 val addi :
@@ -75,7 +75,7 @@ val addi :
               string ->
               ('alook -> 'self -> ('self, 'b, 'a) Ostap.Types.result) ->
               ('self, 'b, 'a) Ostap.Types.result;
-     .. >
+     pos : int; .. >
    as 'self) ->
   (expr, 'self, 'c, 'a) Types.k -> ('c * 'self, 'a) Types.tag = <fun>
 val mulli :
@@ -90,7 +90,7 @@ val mulli :
               string ->
               ('alook -> 'self -> ('self, 'b, 'a) Ostap.Types.result) ->
               ('self, 'b, 'a) Ostap.Types.result;
-     .. >
+     pos : int; .. >
    as 'self) ->
   (expr, 'self, 'c, 'a) Types.k -> ('self, 'c, 'a) Ostap.Types.result = <fun>
 val primary :
@@ -105,7 +105,7 @@ val primary :
               string ->
               ('alook -> 'self -> ('self, 'b, 'a) Ostap.Types.result) ->
               ('self, 'b, 'a) Ostap.Types.result;
-     .. >
+     pos : int; .. >
    as 'self) ->
   (expr, 'self, 'c, 'a) Types.k -> ('self, 'c, 'a) Ostap.Types.result = <fun>
 # let parse p pr s =
@@ -168,7 +168,7 @@ val parse :
        getEOF : 'b.
                   ('aEOF -> 'self -> ('self, 'b, 'c) Ostap.Types.result) ->
                   ('self, 'b, 'c) Ostap.Types.result;
-       .. >
+       pos : int; .. >
      as 'self) ->
     ('d * 'self, 'c) Types.tag) ->
    ('e * 'f,
