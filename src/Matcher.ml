@@ -178,8 +178,9 @@ class t (s : String.t) =
     method str   = s
     method chrs  = of_string s
 
+    (* The positions first: comparing them is cheaper, and they differ more often *)
     method equal : 'self -> bool =
-      fun s' -> (s = s' # str) && (p = s' # pos)
+      fun s' -> (p = s' # pos) && (s = s' # str)
 
     method private changeSkip sk =
       let newContext =
