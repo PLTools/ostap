@@ -294,24 +294,41 @@ let sink =
     | Failed x           -> Failed x
     | Empty -> Empty
 
+(* The rest of a parse runs inside the calls of the continuations, so every frame such a call keeps
+   on the stack is kept for each token that follows. The continuation that memoresult gives to its
+   parser does in one call what memo_k did around it, and calls the continuation directly while
+   there is only one *)
 let memoresult =
   fun p ->
     let ss : ('stream * 'a) list ref = ref      [] in
-    let found = MemoTable.create () in (* the elements of ss, by position *)
+    (* The elements of ss by position, each with the result of the continuations on it, if it is
+       not Empty; memo_k kept these results *)
+    let found = MemoTable.create () in
     let ks :                K.ks ref = ref K.empty in
+    let single = ref None in (* the continuation, while it is the only one in ks *)
     fun k ->
       if K.length !ks = 0
       then (
         ks := K.singleton k;
-        p (memo_k (fun a s ->
-            match MemoTable.find found (s # pos) (fun (s', a') -> ((Stdlib.compare : int -> int -> int) (Obj.magic a) (Obj.magic a') == 0) && (s # equal s')) with
-             | None -> (ss := (s, a) :: !ss;
-                        MemoTable.add found (s # pos) (s, a);
-                        K.fold (fun k acc -> acc <@> (k a s)) !ks (Empty))
-             | Some _ -> Empty
-          )))
+        single := Some k;
+        p (fun a s ->
+            match MemoTable.find found (s # pos) (fun (s', a', _) -> ((Stdlib.compare : int -> int -> int) (Obj.magic a) (Obj.magic a') == 0) && (s # equal s')) with
+             | Some (_, _, r) -> (match !r with Some r -> r | None -> Empty)
+             | None ->
+                let r = ref None in
+                ss := (s, a) :: !ss;
+                MemoTable.add found (s # pos) (s, a, r);
+                let result =
+                  match !single with
+                  | Some k -> k a s
+                  | None   -> K.fold (fun k acc -> acc <@> (k a s)) !ks (Empty)
+                in
+                (match result with Empty -> () | _ -> r := Some result);
+                result
+          ))
       else
         (ks := K.add k !ks;
+         if Option.is_some !single && K.length !ks > 1 then single := None;
          List.fold_left (fun acc x -> match acc, x with
                                       | Parsed (r, opt1), Failed opt2 -> Parsed (r, join opt1 opt2)
                                       | Failed opt1, Parsed (r, opt2) -> Parsed (r, join opt1 opt2)
